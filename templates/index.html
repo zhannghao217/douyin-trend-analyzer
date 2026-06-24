@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>关键词热度分析 · 抖音 & 小红书</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Microsoft YaHei",sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh}
+.container{max-width:1200px;margin:0 auto;padding:24px}
+h1{font-size:28px;background:linear-gradient(135deg,#f59e0b,#ef4444);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:8px}
+.sub{color:#94a3b8;margin-bottom:24px}
+.search-box{display:flex;gap:12px;margin-bottom:32px;flex-wrap:wrap}
+.search-box input{flex:1;min-width:200px;padding:12px 18px;border-radius:12px;border:2px solid #334155;background:#1e293b;color:#f1f5f9;font-size:16px;outline:none;transition:border .2s}
+.search-box input:focus{border-color:#f59e0b}
+.search-box select{padding:12px;border-radius:12px;border:2px solid #334155;background:#1e293b;color:#f1f5f9;font-size:14px;cursor:pointer}
+.search-box button{padding:12px 24px;border-radius:12px;border:none;background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;font-size:16px;font-weight:600;cursor:pointer;transition:transform .15s}
+.search-box button:hover{transform:scale(1.03)}
+.search-box button:active{transform:scale(.97)}
+.score-card{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:32px}
+.card{background:#1e293b;border-radius:16px;padding:20px;border:1px solid #334155}
+.card .label{color:#94a3b8;font-size:13px;margin-bottom:6px}
+.card .value{font-size:32px;font-weight:800}
+.card .value.green{color:#22c55e}
+.card .value.yellow{color:#f59e0b}
+.card .value.red{color:#ef4444}
+.card .value.blue{color:#3b82f6}
+.platform-cards{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:32px}
+@media(max-width:768px){.platform-cards{grid-template-columns:1fr}}
+.plat{background:#1e293b;border-radius:16px;padding:20px;border:1px solid #334155}
+.plat h3{font-size:20px;margin-bottom:16px}
+.plat.douyin h3{color:#f59e0b}
+.plat.xhs h3{color:#ef4444}
+.bar{height:8px;background:#334155;border-radius:4px;margin:8px 0 16px;overflow:hidden}
+.bar-fill{height:100%;border-radius:4px;transition:width .5s ease}
+.bar-fill.dy{background:linear-gradient(90deg,#f59e0b,#fbbf24)}
+.bar-fill.xhs{background:linear-gradient(90deg,#ef4444,#f87171)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid #334155}
+th{color:#94a3b8;font-weight:500;font-size:12px;text-transform:uppercase}
+.related{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.tag{background:#334155;padding:6px 14px;border-radius:20px;font-size:13px;color:#cbd5e1}
+.loading{text-align:center;padding:60px;color:#94a3b8}
+.compare-btn{margin-left:8px;background:linear-gradient(135deg,#6366f1,#4f46e5)!important}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📊 关键词热度分析</h1>
+  <p class="sub">抖音 & 小红书 · 趋势洞察工具</p>
+
+  <div class="search-box">
+    <input id="keyword" type="text" placeholder="输入关键词，例如：AI绘画、夏季穿搭、减肥方法..." value="AI绘画">
+    <select id="platform">
+      <option value="both">全部平台</option>
+      <option value="douyin">抖音</option>
+      <option value="xiaohongshu">小红书</option>
+      <option value="demo">演示模式</option>
+    </select>
+    <button onclick="analyze()">🔍 分析热度</button>
+    <button class="compare-btn" onclick="compareMode()">⚡ 对比关键词</button>
+  </div>
+
+  <div id="result"></div>
+</div>
+
+<script>
+const API = '/api/analyze';
+
+function fmt(n) {
+  if (n >= 10000) return (n/10000).toFixed(1) + '万';
+  if (n >= 1000) return (n/1000).toFixed(1) + 'k';
+  return String(n);
+}
+
+function scoreClass(s) {
+  if (s >= 80) return 'red';
+  if (s >= 50) return 'yellow';
+  return 'green';
+}
+
+async function analyze() {
+  const kw = document.getElementById('keyword').value.trim();
+  const plat = document.getElementById('platform').value;
+  if (!kw) return alert('请输入关键词');
+
+  document.getElementById('result').innerHTML = '<div class="loading">⏳ 分析中...</div>';
+
+  try {
+    const resp = await fetch(API, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({keyword: kw, platform: plat, demo: plat === 'demo'})
+    });
+    const data = await resp.json();
+    if (data.status === 'error') {
+      document.getElementById('result').innerHTML = `<div class="loading">❌ ${data.message}</div>`;
+      return;
+    }
+    render(data);
+  } catch(e) {
+    document.getElementById('result').innerHTML = `<div class="loading">❌ 网络错误: ${e.message}</div>`;
+  }
+}
+
+function render(data) {
+  const dy = data.douyin;
+  const xhs = data.xiaohongshu;
+  let html = '';
+
+  if (dy || xhs) {
+    const totalViews = (dy?.total_views || 0) + (xhs?.total_views || 0);
+    const avgTrending = ((dy?.trending_score || 0) + (xhs?.trending_score || 0)) / (dy && xhs ? 2 : 1);
+
+    html += `
+    <div class="score-card">
+      <div class="card">
+        <div class="label">🔥 综合热度分</div>
+        <div class="value ${scoreClass(avgTrending)}">${avgTrending.toFixed(1)}</div>
+      </div>
+      <div class="card">
+        <div class="label">👀 预估总曝光</div>
+        <div class="value blue">${fmt(totalViews)}</div>
+      </div>
+      <div class="card">
+        <div class="label">📝 分析帖子数</div>
+        <div class="value">${(dy?.total_posts||0)+(xhs?.total_posts||0)}</div>
+      </div>
+      <div class="card">
+        <div class="label">⏱️ 分析时间</div>
+        <div class="value" style="font-size:14px">${dy?.scraped_at || xhs?.scraped_at || '刚刚'}</div>
+      </div>
+    </div>`;
+
+    html += '<div class="platform-cards">';
+    if (dy) html += renderPlatform('douyin', '🎵 抖音', dy);
+    if (xhs) html += renderPlatform('xiaohongshu', '📕 小红书', xhs);
+    html += '</div>';
+  }
+
+  document.getElementById('result').innerHTML = html || '<div class="loading">无数据</div>';
+}
+
+function renderPlatform(key, label, d) {
+  return `
+  <div class="plat ${key}">
+    <h3>${label}</h3>
+    <div style="display:flex;justify-content:space-between;margin-bottom:12px">
+      <span>热度分</span><span style="font-weight:700;color:${d.trending_score>=80?'#ef4444':d.trending_score>=50?'#f59e0b':'#22c55e'}">${d.trending_score}/100</span>
+    </div>
+    <div class="bar"><div class="bar-fill ${key === 'douyin' ? 'dy' : 'xhs'}" style="width:${d.trending_score}%"></div></div>
+    <table>
+      <tr><td>平均点赞</td><td style="text-align:right"><b>${fmt(d.avg_likes)}</b></td></tr>
+      <tr><td>平均评论</td><td style="text-align:right"><b>${fmt(d.avg_comments)}</b></td></tr>
+      <tr><td>互动率</td><td style="text-align:right"><b>${fmt(d.engagement_rate)}</b></td></tr>
+      <tr><td>相关帖子</td><td style="text-align:right"><b>${d.total_posts}</b></td></tr>
+    </table>
+    ${d.related_keywords?.length ? `
+    <div style="margin-top:12px;font-size:13px;color:#94a3b8">关联热词</div>
+    <div class="related">${d.related_keywords.map(k => `<span class="tag">${k}</span>`).join('')}</div>` : ''}
+    ${d.top_posts?.length ? `
+    <div style="margin-top:16px;font-size:13px;color:#94a3b8">🔥 热门帖子 Top 5</div>
+    ${d.top_posts.slice(0,5).map((p,i) => `
+      <div style="margin-top:8px;font-size:13px;display:flex;justify-content:space-between">
+        <span>${i+1}. <a href="${p.url}" target="_blank" style="color:#93c5fd;text-decoration:none">${p.title.slice(0,35)}...</a></span>
+        <span style="color:#94a3b8;white-space:nowrap">👍${fmt(p.likes)}</span>
+      </div>`).join('')}` : ''}
+  </div>`;
+}
+
+async function compareMode() {
+  const kw = document.getElementById('keyword').value.trim();
+  if (!kw) return alert('请输入关键词');
+  const kws = kw.split(/[,，\s]+/).filter(Boolean);
+  if (kws.length < 2) return alert('请用逗号分隔多个关键词，例如：AI绘画,AI写作,AI视频');
+
+  document.getElementById('result').innerHTML = '<div class="loading">⏳ 对比分析中...</div>';
+
+  try {
+    const resp = await fetch('/api/compare', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({keywords: kws})
+    });
+    const data = await resp.json();
+
+    let html = '<h2 style="margin-bottom:16px">⚡ 关键词对比</h2><div class="platform-cards">';
+    for (const r of data.results || []) {
+      const dy = r.douyin, xhs = r.xiaohongshu;
+      const score = ((dy?.trending_score||0) + (xhs?.trending_score||0)) / 2;
+      html += `
+      <div class="plat">
+        <h3 style="color:#f59e0b">🔑 ${r.keyword}</h3>
+        <div class="value ${scoreClass(score)}" style="font-size:28px;margin:8px 0">${score.toFixed(1)}</div>
+        <div style="color:#94a3b8;font-size:13px">综合热度分</div>
+        <div style="margin-top:8px;display:flex;gap:16px">
+          <span>🎵 抖音 ${dy?.trending_score||'?'}</span>
+          <span>📕 小红书 ${xhs?.trending_score||'?'}</span>
+        </div>
+      </div>`;
+    }
+    html += '</div>';
+    document.getElementById('result').innerHTML = html;
+  } catch(e) {
+    document.getElementById('result').innerHTML = `<div class="loading">❌ ${e.message}</div>`;
+  }
+}
+
+// Enter to search
+document.getElementById('keyword').addEventListener('keydown', e => { if (e.key === 'Enter') analyze(); });
+</script>
+</body>
+</html>
